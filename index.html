@@ -779,6 +779,13 @@
         table.history-table .sort-ind { font-size:0.65rem; margin-left:3px; color:#94a3b8; }
         table.history-table th.sorted .sort-ind { color:#1e40af; }
         .pc-breakdown { font-size:0.85rem; line-height:1.7; color:#334155; }
+        .unit-conv { margin:-2px 0 8px; border:1px dashed #fbbf24; border-radius:6px; padding:4px 8px; background:#fffbeb; font-size:0.78rem; }
+        .unit-conv summary { cursor:pointer; font-weight:bold; color:#b45309; }
+        .unit-conv .uc-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
+        .unit-conv .uc-row input { width:90px; height:26px; text-align:right; }
+        .unit-conv .uc-row select { width:auto; height:26px; }
+        .uc-result { margin-top:6px; padding:4px 8px; background:#fef3c7; border-radius:5px; color:#92400e; }
+        .uc-result b { font-size:0.95rem; color:#78350f; }
     </style>
 </head>
 <body>
@@ -798,11 +805,12 @@
     <div class="version-badge-row">
         <div class="version-badge-wrap">
             <div class="version-badge-line">
-                <div class="system-version-badge">V-Pack Estimator v2.7.4</div>
+                <div class="system-version-badge">V-Pack Estimator v2.8.0</div>
                 <button type="button" class="version-toggle-btn" id="versionToggleBtn" onclick="toggleVersionNotes()" aria-expanded="false" aria-controls="versionNotes">📜 ดูรายการอัปเดต ▾</button>
             </div>
             <div class="version-notes" id="versionNotes">
                 <ul>
+                    <li><b>v2.8.0</b> — เครื่องแปลงหน่วย นิ้ว/ซม. → มม. ใต้ขนาดงาน + เปลี่ยนข้อความ Google Sheets → ฐานข้อมูล (Supabase) และซ่อนช่องตั้งค่า Webhook ที่ไม่ใช้แล้ว</li>
                     <li><b>v2.7.4</b> — เพิ่ม favicon ประจำระบบ (ม้วนสติกเกอร์สีส้ม + ฿)</li>
                     <li><b>v2.7.3</b> — ใบเสนอราคา: ย้ายแผนผังเลย์เอาท์ไปหน้า 2 (ภาพใหญ่ขึ้น) · ตารางราคาตามจำนวนขึ้นมาไว้ใต้รายการสินค้า</li>
                     <li><b>v2.7.2</b> — SANKI SMP-300 เผื่อเสียระหว่างวิ่งตั้งต้น 5% (เดิม 3%)</li>
@@ -869,8 +877,9 @@
         <span style="font-size:0.72rem; color:#64748b;">* ชื่อ/เบอร์แสดงในหัวใบเสนอราคา · รหัส QT ใส่คนละตัวในแต่ละเครื่อง กันเลขซ้ำ</span>
     </div>
 
-    <details class="sheet-settings">
-        <summary>⚙️ ตั้งค่าเชื่อมต่อ Google Sheets (ตั้งครั้งเดียว)</summary>
+    <!-- v2.8.0: ระบบเชื่อม Supabase อัตโนมัติแล้ว ไม่ต้องตั้ง Webhook — ซ่อนไว้ (อย่าลบ โค้ดยังอ่านช่องนี้) -->
+    <details class="sheet-settings" style="display:none;">
+        <summary>⚙️ ตั้งค่าเชื่อมต่อ (ระบบเดิม)</summary>
     <div class="sale-info-bar" style="background:#eff6ff; border-color:#93c5fd;">
         <label>📊 Google Sheets Webhook URL:</label>
         <input type="text" id="g_sheetWebhookUrl" placeholder="วาง URL จาก Apps Script Deploy ที่นี่" style="width:340px;" oninput="saveSaleInfo()">
@@ -958,6 +967,24 @@
                 <input type="number" id="r_h" value="0" oninput="onRollInputChanged()">
             </div>
         </div>
+        <details class="unit-conv" id="unitConvBox">
+            <summary>📏 เครื่องแปลงหน่วย นิ้ว / ซม. → มม.</summary>
+            <div class="uc-row">
+                <input type="text" id="uc_w" placeholder="กว้าง เช่น 4" oninput="ucCalc()">
+                <span>×</span>
+                <input type="text" id="uc_h" placeholder="สูง เช่น 6" oninput="ucCalc()">
+                <select id="uc_unit" onchange="ucCalc()">
+                    <option value="25.4">นิ้ว (inch)</option>
+                    <option value="10">เซนติเมตร (ซม.)</option>
+                    <option value="1">มิลลิเมตร (มม.)</option>
+                </select>
+            </div>
+            <div class="uc-result" id="uc_result">ใส่ตัวเลขได้ทั้งทศนิยม (4.5) และเศษส่วน (4 1/2, 3/4)</div>
+            <div class="uc-row" style="justify-content:space-between;">
+                <span class="hint-text">1 นิ้ว = 25.4 มม. · 1 ซม. = 10 มม.</span>
+                <button type="button" class="preset-btn" style="background:#d97706; color:#fff; border-color:#d97706;" onclick="ucApply()">⬆️ ใส่ในขนาดงาน</button>
+            </div>
+        </details>
         <div class="form-group" id="r_radius_group">
             <label>รัศมีมุมมน R (มม.)</label>
             <input type="number" id="r_radius" value="0" min="0" oninput="calcRoll()">
@@ -1506,9 +1533,9 @@
         <div class="history-header">
             <h2>📋 ประวัติการคำนวณ & ต้นทุนย้อนหลัง (Saved History & Templates)</h2>
             <div class="history-actions">
-                <button class="btn-hist-action" style="background:#0284c7; color:#fff;" onclick="pullFromSheet()">🔄 ซิงค์ประวัติจาก Google Sheets</button>
+                <button class="btn-hist-action" style="background:#0284c7; color:#fff;" onclick="pullFromSheet()">🔄 ดึงประวัติล่าสุดจากฐานข้อมูล</button>
                 <button class="btn-hist-action btn-export-csv" onclick="exportHistoryCSV()">📥 ส่งออกไฟล์ Excel (CSV)</button>
-                <button class="btn-hist-action btn-clear-hist" onclick="clearAllHistory()" title="ลบเฉพาะสำเนาในเบราว์เซอร์เครื่องนี้ ข้อมูลใน Google Sheets ยังอยู่ครบ">🧹 ล้างประวัติในเครื่องนี้ (Sheet ไม่หาย)</button>
+                <button class="btn-hist-action btn-clear-hist" onclick="clearAllHistory()" title="ลบเฉพาะสำเนาในเบราว์เซอร์เครื่องนี้ ข้อมูลในฐานข้อมูลยังอยู่ครบ">🧹 ล้างประวัติในเครื่องนี้ (ฐานข้อมูลไม่หาย)</button>
             </div>
         </div>
         <table class="history-table">
@@ -1531,7 +1558,8 @@
             </tbody>
         </table>
 
-        <details style="margin-top:14px; font-size:0.82rem; color:#475569;">
+        <div style="margin-top:10px; font-size:0.78rem; color:#475569;">💾 ประวัติทั้งหมดเก็บในฐานข้อมูลกลาง (Supabase · vpack-sales) — ทุกเครื่องที่ล็อกอินเห็นเหมือนกัน กด "🔄 ดึงประวัติล่าสุด" เพื่ออัปเดตงานที่คนอื่นเพิ่งบันทึก</div>
+        <details style="display:none; margin-top:14px; font-size:0.82rem; color:#475569;">
             <summary style="cursor:pointer; font-weight:bold; color:#0284c7;">⚙️ วิธีตั้งค่าเชื่อมต่อ Google Sheets (ให้ทีมเห็นประวัติร่วมกัน)</summary>
             <ol style="margin:10px 0 0 18px; line-height:1.8;">
                 <li>เปิด Google Sheets ไฟล์ที่ต้องการใช้เก็บประวัติ (สร้างใหม่ก็ได้)</li>
@@ -1830,7 +1858,7 @@
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <div style="font-weight:bold; font-size:0.85rem;">รายการกระดาษในระบบ:</div>
-            <button type="button" class="btn-manage-mat" style="padding:4px 8px; font-size:0.75rem;" onclick="pullMaterialsFromSheet(false)">🔄 ซิงค์จาก Google Sheets</button>
+            <button type="button" class="btn-manage-mat" style="padding:4px 8px; font-size:0.75rem;" onclick="pullMaterialsFromSheet(false)">🔄 ดึงจากฐานข้อมูล</button>
         </div>
         <div id="matListContainer" style="max-height: 180px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;"></div>
     </div>
@@ -2427,7 +2455,7 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({ action: 'saveMaterials', mode: mode, materials: mats, key: getSheetKey() })
         }).catch(() => {
-            console.warn('ส่งรหัสสติ๊กเกอร์ไป Google Sheets ไม่สำเร็จ (เครือข่ายมีปัญหา หรือ URL ไม่ถูกต้อง) — ข้อมูลยังปลอดภัยอยู่ใน localStorage เครื่องนี้');
+            console.warn('ส่งรหัสสติ๊กเกอร์ไปฐานข้อมูลไม่สำเร็จ (เครือข่ายมีปัญหา หรือ URL ไม่ถูกต้อง) — ข้อมูลยังปลอดภัยอยู่ใน localStorage เครื่องนี้');
         });
     }
 
@@ -2436,7 +2464,7 @@
     function pullMaterialsFromSheet(silent) {
         const url = getSheetWebhookUrl();
         if (!url) {
-            if (!silent) alert('กรุณาตั้งค่า Google Sheets Webhook URL ก่อนครับ');
+            if (!silent) alert('ยังไม่ได้เชื่อมต่อฐานข้อมูล — กรุณารีเฟรชหน้าแล้วล็อกอินใหม่');
             return;
         }
         const sep = url.indexOf('?') > -1 ? '&' : '?';
@@ -2458,11 +2486,11 @@
                 if (document.getElementById('matModal') && document.getElementById('matModal').style.display === 'flex') {
                     renderModalMaterialList();
                 }
-                if (!silent) alert('ซิงค์รหัสสติ๊กเกอร์จาก Google Sheets สำเร็จแล้วครับ');
+                if (!silent) alert('ดึงรหัสสติ๊กเกอร์จากฐานข้อมูลสำเร็จแล้วค่ะ');
             })
             .catch(err => {
-                console.warn('ดึงรหัสสติ๊กเกอร์จาก Google Sheets ไม่สำเร็จ:', err);
-                if (!silent) alert('ดึงรหัสสติ๊กเกอร์จาก Google Sheets ไม่สำเร็จ\nกรุณาตรวจสอบว่า Apps Script อัปเดตเป็นเวอร์ชันที่รองรับรหัสสติ๊กเกอร์แล้ว และ Webhook URL ถูกต้อง');
+                console.warn('ดึงรหัสสติ๊กเกอร์จากฐานข้อมูล ไม่สำเร็จ:', err);
+                if (!silent) alert('ดึงรหัสสติ๊กเกอร์จากฐานข้อมูลไม่สำเร็จ\nกรุณาตรวจสอบว่าอินเทอร์เน็ตเชื่อมต่ออยู่ และยังล็อกอินอยู่ (ถ้าไม่แน่ใจ ให้รีเฟรชหน้าแล้วล็อกอินใหม่)');
             });
     }
 
@@ -5155,9 +5183,9 @@
         clearEditingState();
 
         if (saveMode === 'overwrite') {
-            alert('บันทึกทับข้อมูลเดิมสำเร็จแล้วครับ!' + (getSheetWebhookUrl() ? '\n(อัปเดตแถวเดิมใน Google Sheets ให้ด้วย)' : ''));
+            alert('บันทึกทับข้อมูลเดิมสำเร็จแล้วครับ!' + (getSheetWebhookUrl() ? '\n(อัปเดตในฐานข้อมูลแล้ว)' : ''));
         } else {
-            alert('บันทึกประวัติและพารามิเตอร์ต้นทุนสำเร็จแล้วครับ!' + (getSheetWebhookUrl() ? '\n(กำลังส่งรายละเอียดเต็มไปที่ Google Sheets ด้วย)' : ''));
+            alert('บันทึกประวัติและพารามิเตอร์ต้นทุนสำเร็จแล้วครับ!' + (getSheetWebhookUrl() ? '\n(บันทึกลงฐานข้อมูลแล้ว)' : ''));
         }
     }
 
@@ -5537,7 +5565,7 @@
         let history = JSON.parse(localStorage.getItem('vpack_estimator_history_roll') || '[]');
         const item = history[index];
         if (!item) return;
-        if (!confirm('ลบงาน "' + (item.name || '') + '" ใช่หรือไม่?' + (getSheetWebhookUrl() ? '\n(จะลบใน Google Sheets ด้วย — ต้องใช้ Apps Script v6 ขึ้นไป)' : ''))) return;
+        if (!confirm('ลบงาน "' + (item.name || '') + '" ใช่หรือไม่?' + (getSheetWebhookUrl() ? '\n(จะลบในฐานข้อมูลด้วย — ทุกเครื่องจะไม่เห็นงานนี้อีก)' : ''))) return;
         if (item.id) pushToSheet({ action: 'delete', id: item.id }); // v1.22.0: ลบใน Sheet ด้วย ไม่งั้นซิงค์แล้วจะกลับมาอีก
         if (item.id && currentlyEditingId === item.id) clearEditingState();
         history.splice(index, 1);
@@ -5546,7 +5574,7 @@
     }
 
     function clearAllHistory() {
-        if (confirm('ล้างประวัติทั้งหมด "เฉพาะในเครื่องนี้" ใช่หรือไม่?\n\nข้อมูลใน Google Sheets ยังอยู่ครบ และจะกลับมาอีกเมื่อกดซิงค์/เปิดหน้าใหม่\n(ถ้าต้องการลบถาวร ให้กด 🗑️ ลบ ทีละงาน)')) {
+        if (confirm('ล้างประวัติทั้งหมด "เฉพาะในเครื่องนี้" ใช่หรือไม่?\n\nข้อมูลในฐานข้อมูลยังอยู่ครบ และจะกลับมาอีกเมื่อกดดึงประวัติ/เปิดหน้าใหม่\n(ถ้าต้องการลบถาวร ให้กด 🗑️ ลบ ทีละงาน)')) {
             localStorage.removeItem('vpack_estimator_history_roll');
             renderHistoryTable();
         }
@@ -5610,7 +5638,7 @@
         if (pfEl) pfEl.value = localStorage.getItem('vpack_doc_prefix') || '';
         // v1.19.4: ถ้าเครื่องนี้ยังไม่เคยตั้งค่าเอง แต่ไฟล์มี URL เริ่มต้นฝังไว้ ให้บอกใบ้ไว้ในช่อง (ไม่ต้องกรอกก็ใช้ได้)
         if (!webhookInput.value && DEFAULT_SHEET_WEBHOOK_URL) {
-            webhookInput.placeholder = 'เชื่อมต่อ Google Sheets ให้อัตโนมัติอยู่แล้ว (ใช้ค่าเริ่มต้นในไฟล์)';
+            webhookInput.placeholder = 'เชื่อมต่อฐานข้อมูลให้อัตโนมัติอยู่แล้ว';
         }
     }
 
@@ -5623,7 +5651,7 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(Object.assign({ key: getSheetKey() }, payload))
         }).catch(() => {
-            console.warn('ส่งข้อมูลไป Google Sheets ไม่สำเร็จ (เครือข่ายมีปัญหา หรือ URL ไม่ถูกต้อง) — ข้อมูลยังปลอดภัยอยู่ใน localStorage');
+            console.warn('ส่งข้อมูลไปฐานข้อมูลไม่สำเร็จ (เครือข่ายมีปัญหา หรือ URL ไม่ถูกต้อง) — ข้อมูลยังปลอดภัยอยู่ใน localStorage');
         });
     }
 
@@ -5632,7 +5660,7 @@
     function pullFromSheet(silent) {
         const url = getSheetWebhookUrl();
         if (!url) {
-            if (!silent) alert('กรุณาตั้งค่า Google Sheets Webhook URL ก่อนครับ');
+            if (!silent) alert('ยังไม่ได้เชื่อมต่อฐานข้อมูล — กรุณารีเฟรชหน้าแล้วล็อกอินใหม่');
             return;
         }
         const sep = url.indexOf('?') > -1 ? '&' : '?';
@@ -5673,11 +5701,11 @@
                 localStorage.setItem('vpack_estimator_history_roll', JSON.stringify(merged));
                 renderHistoryTable();
 
-                if (!silent) alert(`ซิงค์ประวัติจาก Google Sheets สำเร็จแล้วครับ (พบทั้งหมด ${merged.length} รายการ)`);
+                if (!silent) alert(`ดึงประวัติจากฐานข้อมูลสำเร็จแล้วค่ะ (พบทั้งหมด ${merged.length} รายการ)`);
             })
             .catch(err => {
-                console.warn('ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ:', err);
-                if (!silent) alert('ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ\nกรุณาตรวจสอบว่า:\n1) Apps Script ได้อัปเดตเป็นเวอร์ชันที่มีฟังก์ชัน doGet แล้ว\n2) กด Deploy > Manage deployments > New version หลังแก้โค้ดแล้ว\n3) Webhook URL ถูกต้อง');
+                console.warn('ดึงข้อมูลจากฐานข้อมูล ไม่สำเร็จ:', err);
+                if (!silent) alert('ดึงประวัติจากฐานข้อมูลไม่สำเร็จ\nกรุณาตรวจสอบว่าอินเทอร์เน็ตเชื่อมต่ออยู่ และยังล็อกอินอยู่ (ถ้าไม่แน่ใจ ให้รีเฟรชหน้าแล้วล็อกอินใหม่)');
             });
     }
 
@@ -6247,6 +6275,40 @@ const FLOOR_MARKUP = 33.4;      // v2.6.7: พื้นต่ำสุด บว
   const _c = window.calcRoll;
   window.calcRoll = calcRoll = function () { const r = _c.apply(this, arguments); try { advise(); } catch (e) {} return r; };
   calcRoll();
+})();
+</script>
+<script>
+/* ===== v2.8.0: เครื่องแปลงหน่วย นิ้ว/ซม. → มม. ===== */
+(function () {
+    const g = id => document.getElementById(id);
+    function parseLen(str) {
+        str = String(str || '').trim().replace(/,/g, '.');
+        if (!str) return NaN;
+        let m = str.match(/^(\d+(?:\.\d+)?)\s+(\d+)\s*\/\s*(\d+)$/);
+        if (m) return parseFloat(m[1]) + (+m[2]) / (+m[3]);
+        m = str.match(/^(\d+)\s*\/\s*(\d+)$/);
+        if (m) return (+m[1]) / (+m[2]);
+        return /^\d*\.?\d+$/.test(str) ? parseFloat(str) : NaN;
+    }
+    const r2 = v => Math.round(v * 100) / 100;
+    window.ucCalc = function () {
+        const f = parseFloat(g('uc_unit').value);
+        const a = parseLen(g('uc_w').value), b = parseLen(g('uc_h').value);
+        const unitTxt = g('uc_unit').selectedOptions[0].text.split(' ')[0];
+        const out = g('uc_result');
+        if (isNaN(a) && isNaN(b)) { out.innerHTML = 'ใส่ตัวเลขได้ทั้งทศนิยม (4.5) และเศษส่วน (4 1/2, 3/4)'; return null; }
+        const A = isNaN(a) ? null : r2(a * f), B = isNaN(b) ? null : r2(b * f);
+        out.innerHTML = `${isNaN(a) ? '-' : g('uc_w').value} × ${isNaN(b) ? '-' : g('uc_h').value} ${unitTxt} = <b>${A ?? '-'} × ${B ?? '-'} มม.</b>`;
+        return { A, B };
+    };
+    window.ucApply = function () {
+        const r = ucCalc(); if (!r) return;
+        const circle = g('r_shape') && g('r_shape').value === 'circle';
+        if (circle && g('r_diameter') && r.A !== null) { g('r_diameter').value = r.A; syncCircleSize('roll'); return; }
+        if (r.A !== null) g('r_w').value = r.A;
+        if (r.B !== null) g('r_h').value = r.B;
+        onRollInputChanged();
+    };
 })();
 </script>
 </html>
