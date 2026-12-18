@@ -786,6 +786,13 @@
         .unit-conv .uc-row select { width:auto; height:26px; }
         .uc-result { margin-top:6px; padding:4px 8px; background:#fef3c7; border-radius:5px; color:#92400e; }
         .uc-result b { font-size:0.95rem; color:#78350f; }
+        .pass-hint { display:none; font-size:0.75rem; margin:0 0 4px; padding:4px 8px; border-radius:5px; line-height:1.5; }
+        .pass-hint.show { display:block; background:#f1f5f9; color:#475569; }
+        .pass-hint.multi { display:block; background:#fff7ed; border:1px solid #fdba74; color:#9a3412; }
+        .len-warn { display:none; font-size:0.76rem; margin:-2px 0 6px; padding:5px 8px; border-radius:6px; line-height:1.5; }
+        .len-warn.ok { display:block; background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; }
+        .len-warn.yellow { display:block; background:#fefce8; border:1px solid #fde047; color:#854d0e; }
+        .len-warn.red { display:block; background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; font-weight:bold; }
     </style>
 </head>
 <body>
@@ -805,11 +812,13 @@
     <div class="version-badge-row">
         <div class="version-badge-wrap">
             <div class="version-badge-line">
-                <div class="system-version-badge">V-Pack Estimator v2.8.0</div>
+                <div class="system-version-badge">V-Pack Estimator v2.9.1</div>
                 <button type="button" class="version-toggle-btn" id="versionToggleBtn" onclick="toggleVersionNotes()" aria-expanded="false" aria-controls="versionNotes">📜 ดูรายการอัปเดต ▾</button>
             </div>
             <div class="version-notes" id="versionNotes">
                 <ul>
+                    <li><b>v2.9.1</b> — เตือนความยาวดวงตามแนววิ่ง (ดวง + Gap): SANKI SMP-300 สเปก 200 มม. / เคยทำได้ถึง 295 มม. — 🟡 เกินสเปก เช็กช่างก่อน · 🔴 เกิน 295 แนะนำขอลดขนาดหรือทำงาน Ricoh</li>
+                    <li><b>v2.9.0</b> — จำนวนรอบพิมพ์: SANKI SMP-300 มี 6 ป้อม ถ้าสี (รวมรองขาว) เกิน 6 ระบบตั้งเป็น 2 รอบให้เอง และบวกตั้งเครื่อง + กระดาษเสียตั้งเครื่อง + เวลาวิ่งอีกรอบ (คีย์จำนวนรอบเองได้ 🔒) · งานเก่าโหลดเป็น 1 รอบ ราคาเท่าเดิม</li>
                     <li><b>v2.8.0</b> — เครื่องแปลงหน่วย นิ้ว/ซม. → มม. ใต้ขนาดงาน + เปลี่ยนข้อความ Google Sheets → ฐานข้อมูล (Supabase) และซ่อนช่องตั้งค่า Webhook ที่ไม่ใช้แล้ว</li>
                     <li><b>v2.7.4</b> — เพิ่ม favicon ประจำระบบ (ม้วนสติกเกอร์สีส้ม + ฿)</li>
                     <li><b>v2.7.3</b> — ใบเสนอราคา: ย้ายแผนผังเลย์เอาท์ไปหน้า 2 (ภาพใหญ่ขึ้น) · ตารางราคาตามจำนวนขึ้นมาไว้ใต้รายการสินค้า</li>
@@ -967,6 +976,7 @@
                 <input type="number" id="r_h" value="0" oninput="onRollInputChanged()">
             </div>
         </div>
+        <div id="r_lenWarn" class="len-warn"></div>
         <details class="unit-conv" id="unitConvBox">
             <summary>📏 เครื่องแปลงหน่วย นิ้ว / ซม. → มม.</summary>
             <div class="uc-row">
@@ -1272,6 +1282,11 @@
                     <label for="r_whiteInk">⚪ มีรองขาว (+1 สี / +1 เพลท)</label>
                 </div>
             </div>
+            <div class="form-group" style="margin-bottom:4px;">
+                <label>จำนวนรอบพิมพ์ <span class="hint-text">(สีเกินจำนวนป้อม = ต้องพิมพ์หลายรอบ)</span> <label class="lock-tag"><input type="checkbox" id="r_passesLock" onchange="calcRoll()"> 🔒 คีย์เอง</label></label>
+                <input type="number" id="r_printPasses" value="1" min="1" max="4" step="1" oninput="document.getElementById('r_passesLock').checked=true; calcRoll()">
+            </div>
+            <div id="r_passHint" class="pass-hint"></div>
             <div class="form-group" style="margin-bottom:0;">
                 <label>ความแน่นของสี (Coverage)</label>
                 <select id="r_coverage" onchange="calcRoll()" style="width:200px;">
@@ -2199,7 +2214,7 @@
     // runWaste: % เผื่อเสียระหว่างวิ่ง · rate: บาท/ชม. (ค่าเครื่อง+โสหุ้ย) · plate: 'inhouse' (ยิงเพลทเอง) / 'outsource' (สั่งร้านนอก)
     // * เครื่องเดิมใช้สปีด/ตั้งเครื่องชุดเดียวกับเครื่องคำนวณเวลาเดิม เพื่อให้ราคาไม่กระโดด — ปรับตามสถิติหน้างานจริงได้
     const machineSpecs = {
-        'smp300':       { name: 'SANKI SMP-300', maxWeb: 300, type: 'intermittent', speedUnit: 'row', speedEasy: 90,  speedHard: 70, setupMin: 60, setupWaste: 250, runWaste: 5, rate: 425, plate: 'inhouse' },   // v2.7.2: เผื่อเสีย 5% จากรายงานของเสียจริง
+        'smp300':       { name: 'SANKI SMP-300', units: 6, maxRepeatSpec: 200, maxRepeatPractical: 295, maxWeb: 300, type: 'intermittent', speedUnit: 'row', speedEasy: 90,  speedHard: 70, setupMin: 60, setupWaste: 250, runWaste: 5, rate: 425, plate: 'inhouse' },   // v2.7.2: เผื่อเสีย 5% จากรายงานของเสียจริง
         'bs300':        { name: 'Bungsung BS300', maxWeb: 300, type: 'intermittent', speedUnit: 'row', speedEasy: 110, speedHard: 90, setupMin: 45, setupWaste: 250, runWaste: 3, rate: 425, plate: 'inhouse' },
         'skp250_cream': { name: 'SANKI SKP-250A_CREAM', maxWeb: 250, type: 'rotary', speedUnit: 'row', speedEasy: 90, speedHard: 70, setupMin: 60, setupWaste: 250, runWaste: 3, rate: 425, plate: 'inhouse' },
         'skp250_green': { name: 'SANKI SKP-250A_GREEN', maxWeb: 250, type: 'rotary', speedUnit: 'row', speedEasy: 90, speedHard: 70, setupMin: 60, setupWaste: 250, runWaste: 3, rate: 425, plate: 'inhouse' },
@@ -2737,6 +2752,8 @@
             document.getElementById('r_repeatOrder').checked = false;
             document.getElementById('r_colors').value = "4";
             document.getElementById('r_whiteInk').checked = false;
+            document.getElementById('r_passesLock').checked = false;
+            document.getElementById('r_printPasses').value = "1";
             document.getElementById('r_coverage').value = "normal";
             document.getElementById('r_fileFee').value = "0";
             ['hours', 'ink', 'plate'].forEach(k => { document.getElementById(LOCK_MAP[k].lock).checked = false; delete document.getElementById(LOCK_MAP[k].field).dataset.lockQty; });
@@ -3078,6 +3095,20 @@
         };
     }
 
+    // v2.9.0: จำนวนรอบพิมพ์ = สีทั้งหมด (รวมรองขาว) ÷ จำนวนป้อมของเครื่อง (ปัดขึ้น) — คีย์เองได้ 🔒
+    function autoRollPrintPasses(machineKey) {
+        const spec = machineSpecs[machineKey] || {};
+        const blankEl = document.getElementById('r_blankStamp');
+        if (blankEl && blankEl.checked) return 1;
+        const colors = Math.max(0, parseInt(document.getElementById('r_colors').value) || 0) + (document.getElementById('r_whiteInk').checked ? 1 : 0);
+        return spec.units > 0 && colors > 0 ? Math.max(1, Math.ceil(colors / spec.units)) : 1;
+    }
+    function getRollPrintPasses(machineKey) {
+        const lockEl = document.getElementById('r_passesLock');
+        if (lockEl && lockEl.checked) return Math.max(1, Math.min(4, parseInt(document.getElementById('r_printPasses').value) || 1));
+        return autoRollPrintPasses(machineKey);
+    }
+
     function readRollInputs() {
         const machineKey = document.getElementById('r_machineModel').value;
         const lockQty = key => parseFloat(document.getElementById(LOCK_MAP[key].field).dataset.lockQty);
@@ -3132,6 +3163,7 @@
             isBlank: !!(blankEl && blankEl.checked),
             colors: Math.max(0, parseInt(document.getElementById('r_colors').value) || 0),
             whiteInk: document.getElementById('r_whiteInk').checked,
+            printPasses: getRollPrintPasses(machineKey),
             coverage: document.getElementById('r_coverage').value,
             inkRates: getInkRates(),
             inkMetersOverride: Math.max(0, numVal('r_inkMetersOverride', 0)),
@@ -3202,7 +3234,10 @@
         const netMeters = netRows * pitch / 1000;   // ตามจำนวนสั่งพอดี (ไม่รวมเผื่อเสีย)
         const pass2Spec = machineSpecs.bsp3231;
         const pass2Waste = p.twoPass ? p.p2.waste : 0;   // v2.7.0: แก้ได้บนหน้าจอ
-        const totalMeters = realMeters + p.waste + pass2Waste;
+        // v2.9.0: พิมพ์หลายรอบ → ตั้งเครื่องใหม่ทุกรอบ = กระดาษเสียตั้งเครื่องเพิ่มรอบละเท่าเดิม
+        const extraPasses = (!p.isBlank && p.printPasses > 1) ? p.printPasses - 1 : 0;
+        const extraPassWaste = extraPasses * p.waste;
+        const totalMeters = realMeters + p.waste + extraPassWaste + pass2Waste;
         const totalSqm = totalMeters * (p.webWidth / 1000);
 
         // --- วัสดุ ---
@@ -3254,7 +3289,7 @@
         if (p.speedUnit === 'mpm') runMin = realMeters / speed;
         else if (p.speedUnit === 'imp') runMin = Math.ceil(rows / p.rowsPerRepeat) / speed;
         else runMin = rows / speed;
-        const machineMin = qty > 0 ? p.setupMin + runMin : 0;
+        const machineMin = qty > 0 ? (p.setupMin + runMin) * (1 + extraPasses) : 0;   // v2.9.0: รอบที่ 2+ ตั้งเครื่อง + วิ่งความยาวเท่าเดิมอีกรอบ
         // v2.7.0: ค่ากลางจากงานจริงที่ช่างสแกน (11/2569 เฉลี่ย 44 ครั้งกด/นาที ช่วง 30–50)
         const pass2Speed = p.p2.speed > 0 ? p.p2.speed : (p.workType === 'hard' ? P2_SPEED_HARD : P2_SPEED_EASY);
         const pass2Unit = p.p2.speed > 0 ? p.p2.unit : 'imp';
@@ -3312,7 +3347,7 @@
         const markupPercent = totalProductionCost > 0 ? (profit / totalProductionCost) * 100 : 0;
 
         return {
-            qty, across, produceQty, rows, netMeters, pitch, pitchDefault, realMeters, totalMeters, totalSqm, pass2Waste,
+            qty, across, produceQty, rows, netMeters, pitch, pitchDefault, realMeters, totalMeters, totalSqm, pass2Waste, extraPasses, extraPassWaste,
             matCost, coreCostTotal, totalMatAndCore, finishedRollCount, boxCount, packCost, pkg,
             lamWidth, lamSqm, laminateCost, uvCost, foilCost, foilMeters, deadeningCost,
             inkAuto, inkCost, inkWidthFactor, inkBaseMeters, plateAuto, dieCost, plateCost,
@@ -3585,7 +3620,7 @@
         };
         const unitTxt = p.speedUnit === 'mpm' ? 'ม./นาที' : (p.speedUnit === 'imp' ? 'ครั้งกด/นาที' : 'แถว/นาที');
         lockHint('hours', 'r_hoursCalcHint', d.autoHours, p.manual.hours,
-            `⚙️ เครื่อง ${(d.machineMin / 60).toFixed(2)} ชม. (ตั้ง ${p.setupMin} นาที + วิ่ง ${Math.round(d.runMin)} นาที @${d.speed} ${unitTxt})` +
+            `⚙️ เครื่อง ${(d.machineMin / 60).toFixed(2)} ชม. (ตั้ง ${p.setupMin} นาที + วิ่ง ${Math.round(d.runMin)} นาที @${d.speed} ${unitTxt}${d.extraPasses > 0 ? ` × ${d.extraPasses + 1} รอบพิมพ์` : ''})` +
             (d.pass2Min > 0 ? ` + ไดคัท BSP ${(d.pass2Min / 60).toFixed(2)} ชม.` : '') + ` + หลังพิมพ์ ${(d.postMin / 60).toFixed(2)} ชม. = <b>${fmtB(d.autoOpCost, 0)} บาท</b>`, 'ชม.', 2);
         if (p.isBlank) {
             $('r_inkCostCalcHint').className = 'calc-hint show'; $('r_inkCostCalcHint').innerHTML = '🖨️ งานปั้มเปล่า — ไม่คิดค่าหมึก';
@@ -5088,6 +5123,8 @@
                 plateType: document.getElementById('r_plateType').value,
                 colors: document.getElementById('r_colors').value,
                 whiteInk: document.getElementById('r_whiteInk').checked,
+                printPasses: document.getElementById('r_printPasses').value,
+                passesLock: document.getElementById('r_passesLock').checked,
                 coverage: document.getElementById('r_coverage').value,
                 fileFee: document.getElementById('r_fileFee').value,
                 runWaste: document.getElementById('r_runWaste').value,
@@ -5477,6 +5514,9 @@
 
             if (isNewEngine) {
                 setV('r_colors', p.colors, '4'); setC('r_whiteInk', p.whiteInk); setV('r_coverage', p.coverage, 'normal');
+                // v2.9.0: งานเก่าไม่มีจำนวนรอบพิมพ์ → ล็อก 1 รอบ (ราคาเท่าเดิม)
+                if (p.passesLock === undefined) { setV('r_printPasses', '1', '1'); setC('r_passesLock', true); }
+                else { setV('r_printPasses', p.printPasses, '1'); setC('r_passesLock', p.passesLock); }
                 setV('r_fileFee', p.fileFee, '0'); setV('r_runWaste', p.runWaste, '0');
                 setV('r_rowsPerRepeat', p.rowsPerRepeat, '5');
                 setC('r_rowsLock', p.rowsLock !== undefined ? p.rowsLock : !!p.rowsPerRepeat);   // งานจาก v2.4.0 (ยังไม่มีปุ่มล็อก) = ใช้เลขเดิม
@@ -5835,7 +5875,7 @@ function renderPcBreakdowns(p, d) {
             • เครื่อง: ${p.spec.name}${p.spec.placeholder ? ' (ค่าสมมติ)' : ''}<br>
             • จำนวนผลิตจริง: ${fmtB(d.produceQty, 0)} ดวง (${fmtB(d.rows, 0)} แถว · ${d.across} ดวง/แถว)<br>
             • สปีด: ${d.speed} ${unitTxt}<br>
-            • ตั้งเครื่อง ${p.setupMin} นาที + วิ่งเครื่อง ${hm(d.runMin)} → ${fmtB(d.machineMin / 60 * p.hourlyRate, 0)} บาท (@${p.hourlyRate})<br>
+            • ตั้งเครื่อง ${p.setupMin} นาที + วิ่งเครื่อง ${hm(d.runMin)}${d.extraPasses > 0 ? ` × <b>${d.extraPasses + 1} รอบพิมพ์</b>` : ''} → ${fmtB(d.machineMin / 60 * p.hourlyRate, 0)} บาท (@${p.hourlyRate})<br>
             ${d.pass2Min > 0 ? `• ไดคัทแยกเครื่อง BSP 3231: ตั้งเครื่อง ${p.p2.setup} นาที + สปีด ${d.pass2Speed} ${({row:'แถว/นาที',imp:'ครั้งกด/นาที',lpm:'ดวง/นาที',mpm:'เมตร/นาที'})[d.pass2Unit]}${d.pass2Unit === 'imp' ? ` (${d.pass2PerStroke} ดวง/ครั้ง)` : ''} → ${hm(d.pass2Min)} → ${fmtB(d.pass2Min / 60 * d.pass2Rate, 0)} บาท (@${d.pass2Rate})<br>` : ''}
             • หลังพิมพ์ (สลิท/ตรวจ/แพ็ค): ${hm(d.postMin)} → ${fmtB(d.postMin / 60 * p.laborRate, 0)} บาท (@${p.laborRate})<br>
             -----------------------------------<br>
@@ -6309,6 +6349,84 @@ const FLOOR_MARKUP = 33.4;      // v2.6.7: พื้นต่ำสุด บว
         if (r.B !== null) g('r_h').value = r.B;
         onRollInputChanged();
     };
+})();
+</script>
+<script>
+/* ===== v2.9.0: แสดงจำนวนรอบพิมพ์ + เตือนเมื่อสีเกินจำนวนป้อม ===== */
+(function () {
+    const g = id => document.getElementById(id);
+    function syncPassUI() {
+        const key = g('r_machineModel').value, spec = machineSpecs[key] || {};
+        const locked = g('r_passesLock').checked;
+        const auto = autoRollPrintPasses(key);
+        if (!locked) g('r_printPasses').value = auto;
+        const passes = getRollPrintPasses(key);
+        const colors = Math.max(0, parseInt(g('r_colors').value) || 0) + (g('r_whiteInk').checked ? 1 : 0);
+        const el = g('r_passHint'); if (!el) return;
+        const blank = g('r_blankStamp') && g('r_blankStamp').checked;
+        if (blank || colors === 0) { el.className = 'pass-hint'; el.innerHTML = ''; return; }
+        const unitsTxt = spec.units > 0 ? `${spec.name} มี ${spec.units} ป้อม` : `ยังไม่ได้ตั้งจำนวนป้อมของ ${spec.name || 'เครื่องนี้'} — ถ้าสีเกินจำนวนป้อมให้คีย์จำนวนรอบเอง`;
+        let html = `🖨️ ${unitsTxt} · งานนี้ ${colors} สี${g('r_whiteInk').checked ? ' (รวมรองขาว)' : ''} → <b>พิมพ์ ${passes} รอบ</b>`;
+        if (locked && passes !== auto && spec.units > 0) html += ` <span style="color:#b45309;">(คีย์เอง · ระบบคำนวณได้ ${auto} รอบ <a style="cursor:pointer; text-decoration:underline;" onclick="document.getElementById('r_passesLock').checked=false; calcRoll()">ใช้ค่าระบบ</a>)</span>`;
+        if (passes > 1) {
+            const setup = parseFloat(g('r_setupMin').value) || 0, waste = parseFloat(g('r_waste').value) || 0;
+            html += `<br>รอบที่ 2${passes > 2 ? '–' + passes : ''} บวกเพิ่ม: ตั้งเครื่อง +${setup * (passes - 1)} นาที · กระดาษเสียตั้งเครื่อง +${waste * (passes - 1)} ม. · เวลาวิ่งความยาวเท่าเดิมอีก ${passes - 1} รอบ (ค่าเพลท/หมึกยังคิดตามจำนวนสีเท่าเดิม)`;
+            html += `<br>💡 พิมพ์หลายรอบต้องจับตำแหน่งให้ตรงรอบแรก ถ้างานละเอียดลองกด "งานยาก 8%" ที่เผื่อเสียระหว่างวิ่ง`;
+            el.className = 'pass-hint multi';
+        } else el.className = 'pass-hint show';
+        el.innerHTML = html;
+    }
+    if (typeof calcRoll === 'function') {
+        const _c = calcRoll;
+        window.calcRoll = calcRoll = function () {
+            try { if (!g('r_passesLock').checked) g('r_printPasses').value = autoRollPrintPasses(g('r_machineModel').value); } catch (e) {}
+            const r = _c.apply(this, arguments); try { syncPassUI(); } catch (e) {} return r;
+        };
+    }
+    try { syncPassUI(); } catch (e) {}
+})();
+</script>
+<script>
+/* ===== v2.9.1: เตือนความยาวดวงตามแนววิ่งเกินที่เครื่องทำได้ ===== */
+(function () {
+    const g = id => document.getElementById(id);
+    const f1 = v => (Math.round(v * 10) / 10).toLocaleString('th-TH');
+    function syncLenWarn() {
+        const el = g('r_lenWarn'); if (!el) return;
+        const spec = machineSpecs[g('r_machineModel').value] || {};
+        const circle = g('r_shape') && g('r_shape').value === 'circle';
+        const w = circle ? (parseFloat(g('r_diameter').value) || 0) : (parseFloat(g('r_w').value) || 0);
+        const h = circle ? w : (parseFloat(g('r_h').value) || 0);
+        const gx = parseFloat(g('r_gapX').value) || 0, gy = parseFloat(g('r_gapY').value) || 0;
+        if (!spec.maxRepeatSpec || h <= 0) { el.className = 'len-warn'; el.innerHTML = ''; return; }
+        const pitch = h + gy;
+        const name = spec.name, S = spec.maxRepeatSpec, P = spec.maxRepeatPractical || S;
+        // แนะนำหมุนดวง ถ้าหมุนแล้วความยาวตามแนววิ่งลดลง และด้านยาวยังไม่เกินหน้ากว้างม้วน
+        const rotPitch = w + gy, rotFitsWeb = spec.maxWeb ? (h + 10) <= spec.maxWeb : true;
+        const rotTip = (!circle && rotPitch < pitch && rotPitch <= P && rotFitsWeb)
+            ? `<br>💡 ถ้าหมุนดวง (สลับกว้าง-สูง) ความยาวตามแนววิ่งจะเหลือ ${f1(rotPitch)} มม.${rotPitch <= S ? ' อยู่ในสเปก' : ''}` : '';
+        if (!circle && spec.maxWeb && w + 10 > spec.maxWeb) {
+            el.className = 'len-warn red';
+            el.innerHTML = `🔴 ความกว้างดวง ${f1(w)} มม. + ขอบม้วน เกินหน้ากว้างสูงสุดของ ${name} (${spec.maxWeb} มม.) — วางขวางม้วนไม่ได้${(w + gy) <= P ? ` — ลองหมุนดวงให้ด้านยาวไปตามแนววิ่ง (${f1(w + gy)} มม.${(w + gy) > S ? ' เกินสเปก ต้องเช็กช่าง' : ''})` : ` และถ้าหมุนดวง ความยาวตามแนววิ่ง ${f1(w + gy)} มม. ก็เกินที่เครื่องเคยทำได้ (${P} มม.)`} — เสนอเป็นงานแผ่น Ricoh หรือขอลดขนาด`;
+            return;
+        }
+        if (pitch <= S) {
+            el.className = 'len-warn ok';
+            el.innerHTML = `✅ ความยาวตามแนววิ่ง ${f1(pitch)} มม. (ดวง ${f1(h)} + Gap ${f1(gy)}) อยู่ในสเปก ${name} (ไม่เกิน ${S} มม.)`;
+        } else if (pitch <= P) {
+            el.className = 'len-warn yellow';
+            el.innerHTML = `🟡 ความยาวตามแนววิ่ง ${f1(pitch)} มม. (ดวง ${f1(h)} + Gap ${f1(gy)}) <b>เกินสเปก ${name} (${S} มม.)</b> แต่ยังไม่เกินที่เคยทำได้ (${P} มม.) — เช็กกับช่างก่อนรับงาน${rotTip}`;
+        } else {
+            const need = pitch - P;
+            el.className = 'len-warn red';
+            el.innerHTML = `🔴 ความยาวตามแนววิ่ง ${f1(pitch)} มม. (ดวง ${f1(h)} + Gap ${f1(gy)}) <b>เกินที่ ${name} เคยทำได้ (${P} มม.)</b> — ต้องลดอีกอย่างน้อย ${f1(need)} มม. (ดวงยาวไม่เกิน ${f1(P - gy)} มม.) หรือเสนอเป็นงานแผ่น Ricoh แทน${rotTip}`;
+        }
+    }
+    if (typeof calcRoll === 'function') {
+        const _c = calcRoll;
+        window.calcRoll = calcRoll = function () { const r = _c.apply(this, arguments); try { syncLenWarn(); } catch (e) {} return r; };
+    }
+    try { syncLenWarn(); } catch (e) {}
 })();
 </script>
 </html>
